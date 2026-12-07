@@ -281,7 +281,9 @@ function createOrderLocked_(req) {
     return { id: v.id, brand: v.brand, name: v.name, size: v.size, flavour: v.flavour, qty: it.qty, price: v.price, lineTotal: round2(v.price * it.qty) };
   });
   const subtotal = round2(lines.reduce((sum, l) => sum + l.lineTotal, 0));
-  const deliveryFee = deliveryFeeFor({ subtotal: subtotal, fulfilment: c.fulfilment, area: c.area, settings: s, delivery: model.delivery });
+  // Parcel weight for the delivery fee (zone + weight, like a courier).
+  const grams = req.items.reduce((sum, it) => sum + model.byId.get(it.id).grams * it.qty, 0);
+  const deliveryFee = deliveryFeeFor({ subtotal: subtotal, fulfilment: c.fulfilment, area: c.area, settings: s, delivery: model.delivery, grams: grams });
   const total = round2(subtotal + deliveryFee);
 
   // 5. Payment method allowed?
