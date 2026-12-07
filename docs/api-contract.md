@@ -32,7 +32,7 @@ Product info headers: `Group, GenericName, VegNonVeg, Ingredients, Nutrition, Wa
 Settings rows (Setting | Value | Notes) – keys and defaults are defined in `src/shared/catalog.js` → `SETTINGS`, plus:
 `PublishNow` (checkbox: ticking it calls the Cloudflare deploy hook, then the script unticks it) and `SiteStatus` (script writes last sync time / problems).
 
-Delivery headers: `Area, Pincodes, Fee, ETA, Active` (blank Fee = Settings DeliveryFee; blank Pincodes = any valid pincode).
+Delivery headers: `Area, Pincodes, Fee, Per extra kg, ETA, Active` (blank Fee = Settings DeliveryFee, the charge for the first 1 kg; blank Per extra kg = Settings DeliveryFeePerExtraKg; blank Pincodes = any valid pincode). Optional Products column `Ship weight (g)` overrides an item's delivery weight.
 
 **File 2 – "oneMore Orders – private"** (owner only; script is bound to this file)
 
@@ -83,7 +83,7 @@ Inside `LockService.getScriptLock()` (wait up to 20 s; `SpreadsheetApp.flush()` 
    Not ticked `Out of stock` → else `sold_out` with `details: [ids]`.
 4. Open orders for this phone (Status New and Payment Pending) < MaxOpenOrdersPerPhone → else `too_many_open`.
 5. Pickup needs PickupEnabled; `shop` only with pickup; `cod` only with delivery and total ≤ CODMax → else `bad_request`.
-6. Prices come from the sheet, never from the browser. Subtotal = Σ price × qty. Delivery fee: 0 for pickup; 0 if subtotal ≥ FreeDeliveryAbove (when > 0); else the Delivery tab's Fee for the chosen area, else Settings DeliveryFee.
+6. Prices come from the sheet, never from the browser. Subtotal = Σ price × qty. Delivery fee: 0 for pickup; 0 if subtotal ≥ FreeDeliveryAbove (when > 0); else zone + weight like a courier parcel: first = the Delivery tab's Fee for the chosen area, else Settings DeliveryFee; extra = its Per extra kg, else Settings DeliveryFeePerExtraKg; fee = first + extra × (kg − 1), where kg = max(1, ⌈Σ item grams × qty ÷ 1000⌉). Item grams = Ship weight (g), else NetQty in g/ml (or kg/L × 1000), else the weight in Size, else 250.
 7. Take the next number from Script Property `ORDER_SEQ` (starts at 1000 → first order ORD-1001), append the row (Status New, Payment Pending).
 
 Response:
@@ -129,7 +129,7 @@ The script POSTs to `<SITE_URL>/api/refresh` with header `X-Refresh-Key: <REFRES
 {
   "v": "hash of items+settings+delivery",
   "at": "ISO timestamp",
-  "items": { "ON-GSW-2KG-01": [price, mrp, inStock01, visible01] },
+  "items": { "ON-GSW-2KG-01": [price, mrp, inStock01, visible01, grams] },
   "settings": { "...public settings only, see publicSettings() in src/shared/catalog.js" },
   "delivery": [{ "area": "", "pincodes": ["614713"], "fee": 40, "eta": "Same day" }]
 }
