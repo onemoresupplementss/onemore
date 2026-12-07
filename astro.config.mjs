@@ -13,7 +13,7 @@ export default defineConfig({
   trailingSlash: 'always',
   integrations: [
     preact(),
-    sitemap({ filter: (page) => !/\/(checkout|order)\/$/.test(page) }),
+    sitemap({ filter: (page) => !/\/(checkout|order)\/$/.test(page) && !/\/admin\//.test(page) }),
   ],
   vite: {
     plugins: [tailwindcss()],

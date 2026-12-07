@@ -1,0 +1,16 @@
+---
+// The shop dashboard. Only built for the Cloudflare checkout site (it needs the database and the
+// /api/admin/* Functions); the GitHub Pages WhatsApp site gets no /admin/ page.
+import Admin from '../../layouts/Admin.astro';
+import App from '../../admin/App.jsx';
+import { SHOW_PRICES } from '../../lib/env.js';
+
+export function getStaticPaths() {
+  return SHOW_PRICES ? [{ params: { admin: 'admin' } }] : [];
+}
+---
+
+<Admin>
+  <App client:only="preact" />
+  <noscript><p style="padding:2rem">The dashboard needs JavaScript. Please open it in Chrome.</p></noscript>
+</Admin>

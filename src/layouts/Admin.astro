@@ -1,0 +1,29 @@
+---
+// Page frame for the shop dashboard (/admin/): no shop header or footer, never indexed.
+import { url } from '../lib/env.js';
+import '../styles/global.css';
+
+interface Props {
+  title?: string;
+}
+const { title = 'oneMore dashboard' } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en-IN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title}</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="theme-color" content="#0a0a0a" />
+    <link rel="icon" href={url('/favicon.svg')} type="image/svg+xml" />
+    <link rel="apple-touch-icon" href={url('/apple-touch-icon.png')} />
+    <link rel="manifest" href={url('/admin/manifest.webmanifest')} />
+    <link rel="preconnect" href="https://accounts.google.com" />
+  </head>
+  <body class="min-h-dvh">
+    <slot />
+  </body>
+</html>

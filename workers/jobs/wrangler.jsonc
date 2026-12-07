@@ -1,0 +1,58 @@
+// The onemore-jobs Worker (timers + email). The website itself is the Cloudflare Pages project
+// "onemore", configured in the Cloudflare dashboard - there is deliberately NO wrangler config
+// at the repository root.
+//
+// This file also points wrangler at the database migrations:
+//   npx wrangler d1 migrations apply onemore --remote --config workers/jobs/wrangler.jsonc
+//   npx wrangler d1 migrations apply onemore-staging --remote --env staging --config workers/jobs/wrangler.jsonc
+// IDs: D1 onemore / onemore-staging (APAC), KV onemore-live (production) / onemore-live-staging.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "onemore-jobs",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "triggers": {
+    // every 10 minutes, and 23:30 UTC = 05:00 in India (cron times are UTC)
+    "crons": ["*/10 * * * *", "30 23 * * *"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "onemore",
+      "database_id": "a7cca12e-d37e-4cb4-8396-316c1273ea6e",
+      "migrations_dir": "../../migrations"
+    }
+  ],
+  "kv_namespaces": [{ "binding": "LIVE", "id": "43e74debc66b4554b2dc67a136a6434f" }],
+  // Cloudflare Email Service: free to the account's verified destination addresses.
+  "send_email": [{ "name": "EMAIL" }],
+  "vars": {
+    "JOBS_WORKER": "1",
+    "MAIL_FROM": "orders@onemoresupplements.in",
+    "SITE_URL": "https://onemoresupplements.in"
+    // Secrets (npx wrangler secret put NAME --config workers/jobs/wrangler.jsonc):
+    //   OWNER_EMAIL      the owner's Gmail (weekly backup)
+    //   DEPLOY_HOOK_URL  the Pages deploy hook (nightly rebuild)
+  },
+  "env": {
+    // Only used to apply migrations to the practice database; never deployed with timers.
+    "staging": {
+      "name": "onemore-jobs-staging",
+      "triggers": { "crons": [] },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "onemore-staging",
+          "database_id": "e8120b8e-f883-4bfa-9846-a3085ab2fea5",
+          "migrations_dir": "../../migrations"
+        }
+      ],
+      "kv_namespaces": [{ "binding": "LIVE", "id": "0d5afa5bbe93482ebc338717890b1c63" }],
+      "send_email": [{ "name": "EMAIL" }],
+      "vars": { "JOBS_WORKER": "1", "MAIL_FROM": "orders@onemoresupplements.in", "SITE_URL": "https://staging.onemore-dq3.pages.dev" }
+    }
+  }
+}
