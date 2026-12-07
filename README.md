@@ -276,20 +276,21 @@ Sign wrangler in to the shop's Cloudflare account once: `npx wrangler login`.
    npm run db:migrate:remote
    npm run db:migrate:staging
    ```
-2. **Email** (new-order alerts, unpaid reminders, UPI-change alerts, the weekly backup): Cloudflare → your domain →
-   **Email → Email Routing** (turned on in Step 4) → **Destination addresses** → add every address that should get
+2. **Email** (new-order alerts, unpaid reminders, UPI-change alerts, the weekly backup). ✅ 8 Dec 2026: Email Routing
+   turned on for onemoresupplements.in, and the shop Gmail added (verified). For more people: Cloudflare → your domain →
+   **Email → Email Routing** → **Destination addresses** → add every address that should get
    emails (your Gmail, and staff who want order emails), and click the link in the verification email each one gets.
    Cloudflare delivers the dashboard's emails only to verified addresses. Then in Gmail, make a filter for
    `orders@onemoresupplements.in` (label it "New order", never send to spam).
-3. **The jobs Worker** (timers and email – Pages has neither). `npm run deploy:jobs` ✅ done on 8 Dec 2026; still to do
-   are the two secrets (each command asks for the value):
+3. **The jobs Worker** (timers and email – Pages has neither). ✅ 8 Dec 2026: deployed, with both secrets
+   (`DEPLOY_HOOK_URL` is the Pages deploy hook named "dashboard"). To change a secret (each command asks for the value):
    ```sh
    npx wrangler secret put OWNER_EMAIL --config workers/jobs/wrangler.jsonc       # your Gmail
    npx wrangler secret put DEPLOY_HOOK_URL --config workers/jobs/wrangler.jsonc   # the deploy hook from Step 3, point 6
    ```
    Cloudflare rebuilds the website from GitHub by itself, but **not this Worker**: run `npm run deploy:jobs` again
    whenever files in `src/shared/`, `functions/_lib/` or `workers/` change.
-4. **Google sign-in** (in the shop Gmail): console.cloud.google.com → new project `oneMore` →
+4. **Google sign-in** – ✅ 8 Dec 2026: Google Cloud project `oneMore`, client "oneMore dashboard". To redo it (in the shop Gmail): console.cloud.google.com → new project `oneMore` →
    **Google Auth Platform** → **Branding** (app name `oneMore dashboard`, your support email) → **Audience**: External,
    then **Publish app** (sign-in with just name and email needs no Google review) → **Clients → Create client** →
    Web application, **Authorised JavaScript origins**: `https://onemoresupplements.in`, `https://onemore-dq3.pages.dev`
@@ -297,12 +298,13 @@ Sign wrangler in to the shop's Cloudflare account once: `npx wrangler login`.
 5. **Photo upload from the dashboard**: github.com → your picture → Settings → Developer settings → Personal access
    tokens → **Fine-grained tokens → Generate**: Repository access **Only select repositories → onemore**, Permissions →
    **Contents: Read and write**, expiry 1 year. Copy the token. (The Status page warns two weeks before it expires.)
-6. **Pages project → Settings → Bindings**:
+6. **Pages project → Settings → Bindings** – ✅ 8 Dec 2026 (Preview never had the Apps Script variables):
    - *Production*: **D1 database** `DB` → `onemore`; **Service binding** `JOBS` → `onemore-jobs`.
    - *Preview*: **D1 database** `DB` → `onemore-staging`; **KV namespace** `LIVE` → `onemore-live-staging`. Delete
      `APPS_SCRIPT_URL`, `APPS_SCRIPT_KEY` and `REFRESH_KEY` from the Preview variables, so test deployments never touch
      real data.
-7. **Pages project → Settings → Variables and secrets** (*Production*):
+7. **Pages project → Settings → Variables and secrets** (*Production*) – ✅ 8 Dec 2026 except `GITHUB_TOKEN`
+   (point 5):
 
    | Name | Value |
    |---|---|
@@ -310,13 +312,13 @@ Sign wrangler in to the shop's Cloudflare account once: `npx wrangler login`.
    | `GOOGLE_CLIENT_ID` | the Client ID from point 4 |
    | `DEPLOY_HOOK_URL` | Secret – the deploy hook from Step 3 (for **Publish now**) |
    | `GITHUB_TOKEN` | Secret – the token from point 5 |
-   | `GITHUB_REPO` | `<your-github-username>/onemore` |
+   | `GITHUB_REPO` | `onemoresupplementss/onemore` |
    | `BUILD_KEY` | Secret – any long random text (a password manager can make one) |
 
    Deployments → **Retry deployment**. When that deployment is live, add one more variable and retry again:
    `CATALOG_URL` = `https://onemoresupplements.in/api/catalog-export` (the build then reads products from the website
    itself, whichever store it uses; it needs the new code to be live first).
-8. **Practice copy**: in the project folder, make a `.env` file (never committed) with `APPS_SCRIPT_URL` and
+8. **Practice copy** – ✅ first import 8 Dec 2026 (19 orders, 778 products, verified). In the project folder, make a `.env` file (never committed) with `APPS_SCRIPT_URL` and
    `APPS_SCRIPT_KEY` (the same values as in Cloudflare). The Apps Script part (`Export.gs`) is ✅ done: web app
    version 11 (8 Dec 2026). Then:
    ```sh

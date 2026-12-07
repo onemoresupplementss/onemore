@@ -1,14 +1,12 @@
 ---
 import { SHOW_PRICES, url } from '../lib/env.js';
 import Logo from './Logo.astro';
-import { categoriesWithProducts, filled, shop } from '../lib/site.js';
+import { categoriesWithProducts, filled, instagramHandle as handle, instagramUrl as instagram, shop } from '../lib/site.js';
 
 const g = shop.grievanceOfficer;
 const address = shop.addressLines.map(filled).filter(Boolean);
 const heading = 'mb-4 text-xs font-black uppercase tracking-wider text-muted';
 const link = 'text-[#d4d4cf] hover:text-lime';
-const instagram = shop.instagram || 'https://www.instagram.com/onemoresupplementss/';
-const handle = '@' + instagram.replace(/\/+$/, '').split('/').pop();
 ---
 
 <footer class="mt-16 border-t border-line bg-surface">

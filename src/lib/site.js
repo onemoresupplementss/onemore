@@ -25,6 +25,10 @@ export function absUrl(pathOrSrc) {
 
 export const telHref = `tel:${shop.phoneDial}`;
 
+// The shop's Instagram (footer, links page and search engines); shop.config.json can override it.
+export const instagramUrl = shop.instagram || 'https://www.instagram.com/onemoresupplementss/';
+export const instagramHandle = '@' + instagramUrl.replace(/\/+$/, '').split('/').pop();
+
 // What the shop offers right now (Settings tab): store pickup, and pay on delivery (CODMax 0 = off).
 // Pages say only what is on; the checkout reads the same settings live. WhatsApp mode has no money
 // settings (CODMax) on the site, and payment is agreed on WhatsApp, so pay on delivery stays mentioned.

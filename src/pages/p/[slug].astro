@@ -6,6 +6,7 @@ import ProductGrid from '../../components/ProductGrid.jsx';
 import ProductPhoto from '../../components/ProductPhoto.jsx';
 import { absUrl, cardData, catalog, filled, pickupOn, shop, waHref } from '../../lib/site.js';
 import { formatNetQty, lineLabel } from '../../shared/order.js';
+import { returnPolicyLd, shippingDetailsLd } from '../../lib/merchant.js';
 import { parseDescription } from '../../lib/describe.js';
 import { flavourSlug } from '../../shared/catalog.js';
 import { existsSync } from 'node:fs';
@@ -50,16 +51,23 @@ const ask = `Hi ${shop.name}, can you send the label photo of ${p.brand} ${p.nam
 // Search-engine product data needs a price, so it is only added in checkout mode
 // and never for options without a price yet ("Ask").
 const priced = p.variants.filter((v) => !v.ask);
-const offers = priced.map((v) => ({
-  '@type': 'Offer',
-  sku: v.id,
-  name: lineLabel({ brand: p.brand, name: p.name, size: v.size, flavour: v.flavour }),
-  price: v.price,
-  priceCurrency: 'INR',
-  availability: !v.soldOut ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-  url: absUrl(`/p/${p.slug}/?v=${encodeURIComponent(v.id)}`),
-  seller: { '@type': 'Organization', name: shop.name },
-}));
+const returnPolicy = returnPolicyLd(absUrl('/shipping-returns/'));
+const offers = priced.map((v) => {
+  // Delivery cost and time for this size (by its parcel weight), as the checkout would charge.
+  const shipping = shippingDetailsLd({ price: v.price, grams: v.grams, settings: catalog.settings, delivery: catalog.delivery });
+  return {
+    '@type': 'Offer',
+    sku: v.id,
+    name: lineLabel({ brand: p.brand, name: p.name, size: v.size, flavour: v.flavour }),
+    price: v.price,
+    priceCurrency: 'INR',
+    availability: !v.soldOut ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+    url: absUrl(`/p/${p.slug}/?v=${encodeURIComponent(v.id)}`),
+    seller: { '@type': 'Organization', name: shop.name },
+    ...(shipping ? { shippingDetails: shipping } : {}),
+    hasMerchantReturnPolicy: returnPolicy,
+  };
+});
 const productLd = {
   '@context': 'https://schema.org',
   '@type': 'Product',

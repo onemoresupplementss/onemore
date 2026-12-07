@@ -2,10 +2,8 @@
 // Page the printed "WEB · INSTA · WHATSAPP" QR code opens. Kept simple: three big buttons, nothing else.
 import { url } from '../lib/env.js';
 import '../styles/global.css';
-import { shop, waHref } from '../lib/site.js';
+import { instagramHandle as handle, instagramUrl as instagram, shop, waHref } from '../lib/site.js';
 
-const instagram = shop.instagram || 'https://www.instagram.com/onemoresupplementss/';
-const handle = '@' + instagram.replace(/\/+$/, '').split('/').pop();
 ---
 
 <!doctype html>
