@@ -2,6 +2,7 @@
 // localStorage), the live price/availability feed, and the cart drawer.
 import { useEffect, useState } from 'preact/hooks';
 import { SHOW_PRICES, url } from '../lib/env.js';
+import { shipGrams } from '../shared/order.js';
 
 function signal(initial) {
   let value = initial;
@@ -106,9 +107,9 @@ export function showAddedToast(text) {
 
 /* ---------- Live feed ---------- */
 
-// { items: { id: [price, mrp, inStock01, visible01] }, settings, delivery, at, live: bool }
+// { items: { id: [price, mrp, inStock01, visible01, grams] }, settings, delivery, at, live: bool }
 export const feed = signal(null);
-const FEED_CACHE = 'om_feed_v2';
+const FEED_CACHE = 'om_feed_v3';
 const FEED_TTL = 60 * 1000;
 let loading = null;
 
@@ -152,12 +153,14 @@ export function loadFeed({ fresh = false } = {}) {
  */
 export function liveVariant(v, f) {
   // "Ask" variants have no price anywhere: they are always enquired about on WhatsApp.
-  if (v.ask) return { price: 0, mrp: 0, inStock: !v.soldOut, buyable: true, ask: true };
-  if (!f) return { price: v.price, mrp: v.mrp, inStock: !v.soldOut, buyable: true };
+  // grams: the item's weight for delivery (from the feed; older feeds and carts fall back to the size).
+  const fallbackGrams = v.grams > 0 ? v.grams : shipGrams({ size: v.size });
+  if (v.ask) return { price: 0, mrp: 0, inStock: !v.soldOut, buyable: true, ask: true, grams: fallbackGrams };
+  if (!f) return { price: v.price, mrp: v.mrp, inStock: !v.soldOut, buyable: true, grams: fallbackGrams };
   const row = f.items?.[v.id];
-  if (!row) return { price: v.price, mrp: v.mrp, inStock: false, buyable: false };
-  const [price, mrp, inStock, visible] = row;
-  return { price, mrp, inStock: inStock > 0, buyable: visible === 1 };
+  if (!row) return { price: v.price, mrp: v.mrp, inStock: false, buyable: false, grams: fallbackGrams };
+  const [price, mrp, inStock, visible, grams] = row;
+  return { price, mrp, inStock: inStock > 0, buyable: visible === 1, grams: grams > 0 ? grams : fallbackGrams };
 }
 
 /* ---------- Order source (ig / gbp / shop / bag) ---------- */
