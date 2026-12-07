@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { pricedLines, QtyStepper } from './Cart.jsx';
 import { url } from '../lib/env.js';
 import { cart, clearCart, feed, loadFeed, orderSource, saveOrder, removeFromCart, useSignal } from '../client/store.js';
-import { buildWhatsAppText, deliveryFeeFor, formatINR, paymentOptions, PAYMENT_LABELS, pincodeProblem, validateCustomer, whatsappLink } from '../shared/order.js';
+import { buildWhatsAppText, chargeableKg, deliveryFeeFor, formatINR, paymentOptions, PAYMENT_LABELS, pincodeProblem, validateCustomer, whatsappLink } from '../shared/order.js';
 
 const CUSTOMER_KEY = 'om_customer_v1';
 const IDEM_KEY = 'om_idem_v1';
@@ -142,7 +142,10 @@ export default function Checkout({ settings, delivery, shop }) {
   const zones = f?.delivery?.length ? f.delivery : delivery;
   const priced = pricedLines(lines, f, st);
   const subtotal = priced.reduce((n, l) => n + l.lineTotal, 0);
-  const fee = deliveryFeeFor({ subtotal, fulfilment: c.fulfilment, area: c.area, settings: st, delivery: zones });
+  // Parcel weight, counted like a courier: each item's weight × quantity, charged per started kg.
+  const grams = priced.reduce((n, l) => n + (l.grams || 0) * l.qty, 0);
+  const kg = chargeableKg(grams);
+  const fee = deliveryFeeFor({ subtotal, fulfilment: c.fulfilment, area: c.area, settings: st, delivery: zones, grams });
   const total = subtotal + fee;
   const options = paymentOptions({ fulfilment: c.fulfilment, total, settings: st });
   const zone = zones.find((z) => z.area === c.area);
@@ -329,7 +332,7 @@ export default function Checkout({ settings, delivery, shop }) {
       <div class="space-y-6">
         <Section n="1" title={st.PickupEnabled ? 'Delivery or pickup' : 'Delivery'}>
           <div class="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={st.PickupEnabled ? 'Delivery or pickup' : 'Delivery'}>
-            <Choice checked={c.fulfilment === 'delivery'} onSelect={() => set({ fulfilment: 'delivery' })} title="Home delivery" sub={`One day, all over Tamil Nadu · ${st.FreeDeliveryAbove > 0 ? `free above ${formatINR(st.FreeDeliveryAbove)}` : 'fee shown below'}`} />
+            <Choice checked={c.fulfilment === 'delivery'} onSelect={() => set({ fulfilment: 'delivery' })} title="Home delivery" sub={`One day, all over Tamil Nadu · ${st.FreeDeliveryAbove > 0 ? `free above ${formatINR(st.FreeDeliveryAbove)}` : 'fee by district and weight, shown below'}`} />
             {st.PickupEnabled && <Choice checked={c.fulfilment === 'pickup'} onSelect={() => set({ fulfilment: 'pickup' })} title="Pick up from shop" sub="Free · we message you when it is ready" />}
           </div>
         </Section>
@@ -445,7 +448,10 @@ export default function Checkout({ settings, delivery, shop }) {
             <dd>{formatINR(subtotal)}</dd>
           </div>
           <div class="flex justify-between">
-            <dt class="text-muted">{c.fulfilment === 'pickup' ? 'Store pickup' : 'Delivery'}</dt>
+            <dt class="text-muted">
+              {c.fulfilment === 'pickup' ? 'Store pickup' : 'Delivery'}
+              {c.fulfilment === 'delivery' && <span class="block text-xs">{c.area && c.area !== OTHER_AREA ? `${c.area} · ` : ''}{kg} kg parcel</span>}
+            </dt>
             <dd>{fee ? formatINR(fee) : 'Free'}</dd>
           </div>
           <div class="flex justify-between border-t border-line pt-2 text-lg font-black">
