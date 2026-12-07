@@ -15,7 +15,7 @@ const PRODUCT_HEADERS = ['ID', 'Group', 'Active', 'Verified', 'Brand', 'Name', '
 const INFO_HEADERS = ['Group', 'GenericName', 'VegNonVeg', 'Ingredients', 'Nutrition', 'Warnings', 'Manufacturer', 'Importer',
   'CountryOfOrigin', 'ConsumerCare', 'LabelImages', 'Imported'];
 const SETTINGS_HEADERS = ['Setting', 'Value', 'Notes'];
-const DELIVERY_HEADERS = ['Area', 'Pincodes', 'Fee', 'ETA', 'Active'];
+const DELIVERY_HEADERS = ['Area', 'Pincodes', 'Fee', 'Per extra kg', 'ETA', 'Active'];
 const PROTECT_TAG = 'oneMore: written by the script';
 
 /* =====================================================================
@@ -295,6 +295,7 @@ function setupDeliveryTab_(ss) {
   sheet.getRange(2, c('pincodes'), rows, 1).setNumberFormat('@');
   sheet.getRange(2, c('eta'), rows, 1).setNumberFormat('@');
   sheet.getRange(2, c('fee'), rows, 1).setNumberFormat(MONEY_FORMAT);
+  sheet.getRange(2, c('extraKg'), rows, 1).setNumberFormat(MONEY_FORMAT);
   sheet.getRange(2, c('active'), rows, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
   if (!hasEntries_(sheet, c('area')) && typeof SEED !== 'undefined' && SEED.delivery.length) {
     const values = SEED.delivery.map((d) => header.map((h) => seedValue_(d, h, DELIVERY_COLUMNS)));
