@@ -16,7 +16,7 @@ export function pricedLines(lines, f, settings) {
     if (!live.buyable) problem = 'No longer available';
     else if (!live.inStock) problem = 'Out of stock';
     else if (l.qty > max) problem = `Max ${max} per order`;
-    return { ...l, price: live.price, lineTotal: live.price * l.qty, max, problem };
+    return { ...l, price: live.price, lineTotal: live.price * l.qty, grams: live.grams, max, problem };
   });
 }
 
@@ -115,7 +115,7 @@ export default function Cart({ settings, shop }) {
                       <span>Subtotal</span>
                       <span>{formatINR(subtotal)}</span>
                     </p>
-                    <p class="text-xs text-muted">Delivery fee is worked out at checkout. Pay by UPI, on delivery, or at the shop.</p>
+                    <p class="text-xs text-muted">Delivery fee depends on your district and parcel weight, shown at checkout. Pay by UPI, on delivery, or at the shop.</p>
                     {blocked ? <p class="text-sm font-semibold text-danger">Please fix the items marked in red to continue.</p> : null}
                     <a href={url('/checkout/')} class={`btn btn-lime w-full text-base ${blocked ? 'pointer-events-none opacity-50' : ''}`} aria-disabled={blocked}>
                       Checkout
