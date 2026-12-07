@@ -118,7 +118,7 @@ type its file name in the **Image** column, then tick **PublishNow**.
 | AcceptingOrders | `Open` / `Closed`. Closed turns off checkout and shows ClosedMessage (festival, holiday). |
 | Announcement | Text in the lime bar at the top of every page. Blank hides it. |
 | PreviewBanner | `Yes` shows "Preview – do not order" on every page. **Set `No` at launch.** |
-| DeliveryFee, FreeDeliveryAbove | Delivery charge and free-delivery threshold. |
+| DeliveryFee, DeliveryFeePerExtraKg, FreeDeliveryAbove | Delivery is priced like a courier parcel (zone + weight): DeliveryFee is the charge for the first 1 kg, DeliveryFeePerExtraKg is added for every extra kg (or part of one), FreeDeliveryAbove makes bigger orders free (0 = never free). |
 | CODMax, CallFirstCODAbove | Pay-on-delivery limit, and the "call first" amount for new customers. |
 | PickupEnabled, SameDayCutoff, ShopHours | Shown at checkout and on the site. |
 | MaxQtyPerLine, MaxOpenOrdersPerPhone | Limits against mistakes and fake orders. |
@@ -127,7 +127,9 @@ type its file name in the **Image** column, then tick **PublishNow**.
 | AlertEmail | Where new-order and reminder emails go. |
 | ReviewLink | Your Google review link, shown after an order. |
 
-**Delivery** tab: one row per area with Fee (blank = DeliveryFee) and ETA. Untick Active to stop delivering there.
+**Delivery** tab: one row per area with Fee for the first 1 kg (blank = DeliveryFee), Per extra kg (blank = DeliveryFeePerExtraKg) and ETA. Untick Active to stop delivering there. Rows with the same fees show as one line on the delivery page.
+
+Parcel weight = each product's net weight (NetQty + Unit, or the Size) × quantity; capsules, tablets and servings count as 250 g. For a product that ships much heavier than its label (a big jar, a shaker bundle), add a **Ship weight (g)** column to the Products tab and fill in that row; it then counts instead.
 
 ### Orders your supplier ships
 The **oneMore – Supplier orders** file (made by `setupOrdersFile`, in your Google Drive) gets a copy of every order you tick
@@ -304,7 +306,7 @@ docs/api-contract.md      contract between the site and the Apps Script
 
 **How data flows**
 - *Build*: `prepare-data.mjs` calls the script's `catalog` action and bakes products into the pages, plus `public/feed.json` as a snapshot.
-- *Live prices*: the script pushes a small `{id: [price, mrp, inStock01, visible01]}` feed to `/api/refresh` after every Products edit (debounced) and every 5 minutes if changed. `/api/refresh` writes KV only when the hash changes; `/api/live` serves it with a 30 s cache. The browser falls back to `/feed.json`.
+- *Live prices*: the script pushes a small `{id: [price, mrp, inStock01, visible01, grams]}` feed to `/api/refresh` after every Products edit (debounced) and every 5 minutes if changed. `/api/refresh` writes KV only when the hash changes; `/api/live` serves it with a 30 s cache. The browser falls back to `/feed.json`.
 - *Orders*: `/api/order` validates, then the script re-prices from the sheet, refuses items ticked Out of stock, and returns `ORD-####` (numbered under a lock). The same `idemKey` always returns the same order, so retries never duplicate.
 
 **Commands**
