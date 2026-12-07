@@ -1,5 +1,5 @@
 // The live price/availability feed that the Apps Script pushes to /api/refresh.
-// items: { id: [price, mrp, inStock 1/0, visible 1/0] }
+// items: { id: [price, mrp, inStock 1/0, visible 1/0, grams] } (grams = item weight for delivery; older feeds have 4)
 // Stored as one KV value under FEED_KEY (binding name: LIVE).
 import { normalizeSettings } from '../../src/shared/catalog.js';
 
@@ -30,8 +30,9 @@ export function cleanFeed(body) {
   if (!body.items || typeof body.items !== 'object' || Array.isArray(body.items)) return null;
   const items = {};
   for (const [id, row] of Object.entries(body.items)) {
-    if (id.length > 64 || !Array.isArray(row) || row.length !== 4 || !row.every(num)) return null;
+    if (id.length > 64 || !Array.isArray(row) || (row.length !== 4 && row.length !== 5) || !row.every(num)) return null;
     items[id] = [row[0], row[1], row[2] ? 1 : 0, row[3] ? 1 : 0];
+    if (row.length === 5 && row[4] > 0) items[id].push(Math.round(row[4]));
   }
   const settings = body.settings && typeof body.settings === 'object' && !Array.isArray(body.settings) ? body.settings : {};
   const delivery = Array.isArray(body.delivery)
@@ -41,6 +42,7 @@ export function cleanFeed(body) {
           area: d.area.slice(0, 80),
           pincodes: Array.isArray(d.pincodes) ? d.pincodes.filter((p) => /^\d{6}$/.test(p)) : [],
           fee: num(d.fee) ? d.fee : null,
+          extraKg: num(d.extraKg) ? d.extraKg : null,
           eta: typeof d.eta === 'string' ? d.eta.slice(0, 80) : '',
         }))
     : [];
