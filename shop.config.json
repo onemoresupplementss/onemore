@@ -29,6 +29,8 @@
   "mapsUrl": "",
   "mapImage": "",
   "hoursText": "[Mon–Sat 9 am – 9 pm, Sunday 10 am – 1 pm]",
+  "_openingHoursHelp": "Opening hours for Google search, one entry per group of days, e.g. [\"Mo-Sa 09:00-21:00\", \"Su 10:00-13:00\"]. Leave [] until the real hours are known.",
+  "openingHours": [],
 
   "fssaiNumber": "",
   "gstin": "",

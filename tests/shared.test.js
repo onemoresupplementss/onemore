@@ -298,3 +298,33 @@ test('product checks say what is wrong with a row, like the old Check column', (
   assert.match(checks[5], /cannot be ordered/);
   assert.equal(problemRows, 5);
 });
+
+test('search data: delivery cost and time for Google match the checkout, returns link the policy page', async () => {
+  const { etaDays, returnPolicyLd, shippingDetailsLd } = await import('../src/lib/merchant.js');
+  assert.deepEqual(etaDays('One day'), [1, 1]);
+  assert.deepEqual(etaDays('1–2 days'), [1, 2]);
+  assert.deepEqual(etaDays('Same day'), [0, 0]);
+  assert.equal(etaDays('We call you'), null);
+  assert.equal(etaDays('None'), null); // "one" inside a word is not a number
+  const settings = { DeliveryFee: 60, DeliveryFeePerExtraKg: 25, FreeDeliveryAbove: 0 };
+  const delivery = [
+    { area: 'Tiruvarur', fee: 40, extraKg: 15, eta: 'One day' },
+    { area: 'Chennai', fee: null, extraKg: null, eta: '1–2 days' },
+  ];
+  // 2 kg tub: the dearest district (Chennai: 60 + 25) is what Google is told, never less than checkout.
+  const ship = shippingDetailsLd({ price: 5000, grams: 2000, settings, delivery });
+  assert.equal(ship.shippingRate.value, 85);
+  assert.equal(ship.shippingRate.value, deliveryFeeFor({ subtotal: 5000, fulfilment: 'delivery', area: 'Chennai', settings, delivery, grams: 2000 }));
+  assert.equal(ship.shippingRate.currency, 'INR');
+  assert.equal(ship.shippingDestination.addressCountry, 'IN');
+  assert.deepEqual([ship.deliveryTime.transitTime.minValue, ship.deliveryTime.transitTime.maxValue], [1, 2]);
+  // Free delivery above the threshold.
+  assert.equal(shippingDetailsLd({ price: 5000, grams: 2000, settings: { ...settings, FreeDeliveryAbove: 3000 }, delivery }).shippingRate.value, 0);
+  // No delivery table: the Settings fee, and no delivery time.
+  const plain = shippingDetailsLd({ price: 900, grams: 500, settings, delivery: [] });
+  assert.equal(plain.shippingRate.value, 60);
+  assert.equal(plain.deliveryTime, undefined);
+  const policy = returnPolicyLd('https://example.com/shipping-returns/');
+  assert.equal(policy.returnPolicyCategory, 'https://schema.org/MerchantReturnNotPermitted');
+  assert.equal(policy.merchantReturnLink, 'https://example.com/shipping-returns/');
+});

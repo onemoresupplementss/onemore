@@ -4,7 +4,7 @@ import Layout from '../layouts/Layout.astro';
 import BrandTicker from '../components/BrandTicker.astro';
 import BulkOrderBanner from '../components/BulkOrderBanner.astro';
 import ProductGrid from '../components/ProductGrid.jsx';
-import { absUrl, cardData, catalog, categoriesWithProducts, codOn, isPlaceholder, payWays, pickupOn, shop, telHref, waHref } from '../lib/site.js';
+import { absUrl, cardData, catalog, categoriesWithProducts, codOn, instagramUrl, isPlaceholder, payWays, pickupOn, shop, telHref, waHref } from '../lib/site.js';
 import { formatINR } from '../shared/order.js';
 
 const s = catalog.settings;
@@ -57,7 +57,9 @@ const store = {
   },
   areaServed: shop.serviceArea,
   ...(shop.mapsUrl ? { hasMap: shop.mapsUrl } : {}),
-  ...(shop.instagram ? { sameAs: [shop.instagram] } : {}),
+  // Opening hours for Google, in schema.org form ("Mo-Sa 09:00-21:00"), only once the owner has filled them in.
+  ...(shop.openingHours?.length ? { openingHours: shop.openingHours } : {}),
+  sameAs: [instagramUrl],
 };
 ---
 
