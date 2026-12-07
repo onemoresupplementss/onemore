@@ -1,6 +1,7 @@
 // Catalogue rules shared by the build, the browser and the Cloudflare Functions.
 // The Google Apps Script (apps-script/Code.gs) repeats the visibility and
 // settings rules for the live feed - keep the two in step when changing them.
+import { shipGrams } from './order.js';
 
 export const CATEGORIES = [
   { slug: 'whey-protein', name: 'Whey Protein', blurb: 'Lean muscle and recovery' },
@@ -42,6 +43,7 @@ const PRODUCT_COLUMNS = {
   description: ['description', 'desc', 'details'],
   netQty: ['netqty', 'net qty', 'net quantity', 'net weight'],
   unit: ['unit', 'net unit'],
+  shipWeight: ['shipweight', 'ship weight', 'ship weight g', 'shipping weight', 'parcel weight'],
   bestseller: ['bestseller', 'best seller'],
   badge: ['badge', 'tag'],
   sort: ['sort', 'order', 'position'],
@@ -66,7 +68,8 @@ const INFO_COLUMNS = {
 const DELIVERY_COLUMNS = {
   area: ['area', 'district', 'town', 'place'],
   pincodes: ['pincodes', 'pincode', 'pin codes', 'pin'],
-  fee: ['fee', 'delivery fee', 'charge'],
+  fee: ['fee', 'delivery fee', 'charge', 'first kg', 'up to 1 kg'],
+  extraKg: ['perextrakg', 'per extra kg', 'extra kg', 'extra kg fee', 'each extra kg'],
   eta: ['eta', 'delivery time', 'when'],
   active: ['active', 'on'],
 };
@@ -78,6 +81,7 @@ export const SETTINGS = {
   Announcement: ['text', '', true],
   PreviewBanner: ['bool', false, true],
   DeliveryFee: ['money', 40, true],
+  DeliveryFeePerExtraKg: ['money', 0, true],
   FreeDeliveryAbove: ['money', 2999, true],
   CODMax: ['money', 10000, true],
   CallFirstCODAbove: ['money', 3000, true],
@@ -213,6 +217,7 @@ export function normalizeDelivery(rows = []) {
       area: text(r.area),
       pincodes: text(r.pincodes).split(/[^0-9]+/).filter((p) => /^\d{6}$/.test(p)),
       fee: parseMoney(r.fee),
+      extraKg: parseMoney(r.extraKg),
       eta: text(r.eta),
     }));
 }
@@ -287,6 +292,8 @@ export function normalizeCatalog(raw, { today, requirePrice = true }) {
       image: text(m.image),
       netQty: parseMoney(m.netQty),
       unit: text(m.unit).toLowerCase(),
+      // Weight for delivery (from the sheet's raw Size, like the Apps Script does).
+      grams: shipGrams({ shipWeight: parseMoney(m.shipWeight), netQty: parseMoney(m.netQty), unit: text(m.unit), size: text(m.size) }),
       active: m.active === undefined ? true : parseBool(m.active),
       verified: parseBool(m.verified),
     };
@@ -359,14 +366,14 @@ export function hashString(s) {
 }
 
 /**
- * The small "live" feed the site polls: [price, MRP, in stock 1/0, visible 1/0] per variant ID,
+ * The small "live" feed the site polls: [price, MRP, in stock 1/0, visible 1/0, grams] per variant ID,
  * plus public settings and delivery areas. Same shape as Apps Script's pushLiveFeed().
  */
 export function buildFeed(catalog, at) {
   const items = {};
   for (const p of catalog.products) {
     // "Ask" variants have no price, so they can never be ordered through the checkout.
-    for (const v of p.variants) items[v.id] = [v.price, v.mrp, v.soldOut ? 0 : 1, v.visible && !v.ask ? 1 : 0];
+    for (const v of p.variants) items[v.id] = [v.price, v.mrp, v.soldOut ? 0 : 1, v.visible && !v.ask ? 1 : 0, v.grams];
   }
   const body = { items, settings: publicSettings(catalog.settings), delivery: catalog.delivery };
   return { v: hashString(JSON.stringify(body)), at, ...body };
