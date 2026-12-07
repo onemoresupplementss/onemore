@@ -210,8 +210,9 @@ const settings = [
   ['ClosedMessage', 'We are not taking online orders right now. Please call or WhatsApp us.', ''],
   ['Announcement', 'One-day home delivery all over Tamil Nadu', 'Text in the top bar. Leave blank to hide.'],
   ['PreviewBanner', 'Yes', 'Yes shows "Prices are placeholders" on every page. Set No at launch.'],
-  ['DeliveryFee', 40, 'Flat delivery charge in ₹ (a Delivery-tab Fee overrides it for that area).'],
-  ['FreeDeliveryAbove', 2999, 'Orders at or above this subtotal get free delivery. 0 = never free.'],
+  ['DeliveryFee', 60, 'Delivery charge in ₹ for a parcel up to 1 kg (a Delivery-tab Fee overrides it for that area).'],
+  ['DeliveryFeePerExtraKg', 25, 'Added for every extra kg above 1 kg, or part of one (a Delivery-tab "Per extra kg" overrides it for that area). 0 = same fee for any weight.'],
+  ['FreeDeliveryAbove', 0, 'Orders at or above this subtotal get free delivery. 0 = never free.'],
   ['CODMax', 10000, 'Highest order total allowed for pay on delivery.'],
   ['CallFirstCODAbove', 3000, 'First-time pay-on-delivery orders above this are marked "call first".'],
   ['PickupEnabled', 'Yes', 'Yes/No – store pickup option at checkout.'],
@@ -271,9 +272,14 @@ const TN_DISTRICTS = [
 
 const delivery = [
   // One row per Tamil Nadu district (38), then Puducherry.
-  ...TN_DISTRICTS.map((Area) => ({ Area, Pincodes: '', Fee: '', ETA: 'One day', Active: true })),
-  { Area: 'Karaikal (Puducherry)', Pincodes: '', Fee: 80, ETA: '1–2 days', Active: true },
-  { Area: 'Puducherry', Pincodes: '', Fee: 120, ETA: '2–3 days', Active: true },
+  // Blank Fee / Per extra kg = Settings DeliveryFee / DeliveryFeePerExtraKg. The shop's own district pays less.
+  ...TN_DISTRICTS.map((Area) =>
+    Area === 'Tiruvarur'
+      ? { Area, Pincodes: '', Fee: 40, 'Per extra kg': 15, ETA: 'One day', Active: true }
+      : { Area, Pincodes: '', Fee: '', 'Per extra kg': '', ETA: 'One day', Active: true },
+  ),
+  { Area: 'Karaikal (Puducherry)', Pincodes: '', Fee: 70, 'Per extra kg': 30, ETA: '1–2 days', Active: true },
+  { Area: 'Puducherry', Pincodes: '', Fee: 70, 'Per extra kg': 30, ETA: '2–3 days', Active: true },
 ];
 
 const seed = {
