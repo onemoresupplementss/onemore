@@ -19,3 +19,8 @@
 # The fallback stock snapshot changes with every build.
 /feed.json
   Cache-Control: public, max-age=60
+
+# The shop dashboard: never indexed or cached (it is the same file for everyone; data comes from /api/admin/).
+/admin/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-cache

@@ -1,13 +1,10 @@
-// POST /api/order - place an order. The Apps Script re-prices the cart from the
-// sheet, refuses items ticked "Out of stock", and gives the order its ORD- number.
+// POST /api/order - place an order. The order store (Apps Script or the database) re-prices
+// the cart, refuses items ticked "Out of stock", and gives the order its ORD- number.
 import { createStore } from '../_lib/data/index.js';
 import { currentSettings } from '../_lib/feed.js';
 import { fail, json, readJson, sameOrigin, turnstileOk } from '../_lib/http.js';
-import { validateCustomer } from '../../src/shared/order.js';
+import { IDEM_PATTERN as IDEM, ITEM_ID_PATTERN as ITEM_ID, SOURCES, validateCustomer } from '../../src/shared/order.js';
 
-const IDEM = /^[A-Za-z0-9-]{16,64}$/;
-const ITEM_ID = /^[A-Za-z0-9._-]{1,64}$/;
-const SOURCES = ['ig', 'gbp', 'shop', 'bag', 'direct'];
 const PAYMENTS = ['upi', 'cod', 'shop'];
 
 // Script errors that mean "try again or send on WhatsApp" rather than "fix your order".

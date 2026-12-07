@@ -1,6 +1,6 @@
-// Order rules shared by the checkout page, the order page and the Cloudflare Functions.
-// The authoritative prices, stock and totals come from the Apps Script (createOrder);
-// these helpers only preview them in the browser and format messages.
+// Order rules shared by the checkout page, the order page, the dashboard and the Cloudflare Functions.
+// The authoritative prices, stock and totals come from the order store (functions/_lib/data/):
+// priceCart() below is the rule it applies; in the browser these helpers only preview and format.
 
 const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
 const inrPaise = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -16,9 +16,25 @@ export const PAYMENT_LABELS = {
   shop: 'Pay at the shop',
 };
 
+// Short method names, as the Orders sheet and the owner's emails always showed them.
+export const METHOD_LABELS = { upi: 'UPI', cod: 'Pay on delivery', shop: 'Pay at shop' };
+export const STATUSES = ['New', 'Packed', 'Ready for pickup', 'Delivered', 'Cancelled'];
+export const PAYMENT_STATES = ['Pending', 'Paid', 'Refunded'];
+export const SOURCES = ['ig', 'gbp', 'shop', 'bag', 'direct'];
+export const CALL_FIRST_MARK = 'CALL FIRST';
+export const MAX_ORDER_LINES = 50;
+
 export const UTR_PATTERN = /^\d{12}$/;
 export const PHONE_PATTERN = /^[6-9]\d{9}$/;
 export const PINCODE_PATTERN = /^6\d{5}$/;
+export const IDEM_PATTERN = /^[A-Za-z0-9-]{16,64}$/;
+// Product IDs the checkout accepts (functions/api/order.js). New products must match it.
+export const ITEM_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+export const UPI_ID_PATTERN = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,63}$/;
+
+export function round2(n) {
+  return Math.round((Number(n) || 0) * 100) / 100;
+}
 
 export function cleanPhone(raw) {
   let d = String(raw ?? '').replace(/\D/g, '');
@@ -127,6 +143,92 @@ export function validateCustomer(input, settings) {
     c.landmark = '';
   }
   return { value: c, errors };
+}
+
+/**
+ * The order store's extra customer check: when the chosen district's delivery row lists pincodes,
+ * the customer's pincode must be one of them. An area missing from the list is allowed.
+ */
+export function zonePincodeProblem(customer, delivery = []) {
+  if (customer.fulfilment !== 'delivery') return '';
+  const zone = delivery.find((d) => d.area === customer.area);
+  if (zone && zone.pincodes.length && !zone.pincodes.includes(customer.pincode)) {
+    return `We do not deliver to pincode ${customer.pincode} in ${customer.area}. Please check the area or pincode.`;
+  }
+  return '';
+}
+
+/** Same ID twice in a cart -> one line with the quantities added. Returns { items } or { error }. */
+export function mergeCartItems(items) {
+  if (!Array.isArray(items) || items.length < 1 || items.length > MAX_ORDER_LINES) return { error: 'empty' };
+  const merged = new Map();
+  for (const it of items) {
+    const id = String(it?.id ?? '').trim();
+    const q = it?.qty;
+    const qty = typeof q === 'number' || (typeof q === 'string' && /^\d+$/.test(q.trim())) ? Number(q) : NaN;
+    if (!id || id.length > 100) return { error: 'bad_id' };
+    if (!Number.isInteger(qty) || qty < 1) return { error: 'bad_qty', id };
+    merged.set(id, (merged.get(id) || 0) + qty);
+  }
+  return { items: [...merged].map(([id, qty]) => ({ id, qty })) };
+}
+
+const fail = (error, message, details) => ({ ok: false, error, message, ...(details === undefined ? {} : { details }) });
+
+/**
+ * Prices a cart the way the order store does (the old Apps Script createOrder, steps 3, 5 and 6):
+ * items exist and are on sale, at most MaxQtyPerLine each, not out of stock; prices come from the
+ * catalogue, never from the browser; delivery by zone + parcel weight; pickup/COD rules.
+ * variants: Map id -> variant from variantsById() in catalog.js.
+ * Returns { ok:true, lines, subtotal, grams, deliveryFee, total } or { ok:false, error, message, details }.
+ */
+export function priceCart({ items, variants, customer, payment, settings, delivery = [] }) {
+  const unavailable = items.filter((it) => !variants.get(it.id)?.orderable).map((it) => it.id);
+  if (unavailable.length) return fail('unavailable', 'Some items are no longer available.', unavailable);
+  const tooMany = items.filter((it) => it.qty > settings.MaxQtyPerLine).map((it) => it.id);
+  if (tooMany.length) {
+    return fail('bad_request', `You can order at most ${settings.MaxQtyPerLine} of each item.`, { items: 'too many', ids: tooMany });
+  }
+  const soldOut = items.filter((it) => variants.get(it.id).soldOut).map((it) => it.id);
+  if (soldOut.length) return fail('sold_out', 'Some items are out of stock.', soldOut);
+
+  const lines = items.map((it) => {
+    const v = variants.get(it.id);
+    return { id: v.id, brand: v.brand, name: v.name, size: v.size, flavour: v.flavour, qty: it.qty, price: v.price, lineTotal: round2(v.price * it.qty) };
+  });
+  const subtotal = round2(lines.reduce((sum, l) => sum + l.lineTotal, 0));
+  const grams = items.reduce((sum, it) => sum + variants.get(it.id).grams * it.qty, 0);
+  const deliveryFee = deliveryFeeFor({ subtotal, fulfilment: customer.fulfilment, area: customer.area, settings, delivery, grams });
+  const total = round2(subtotal + deliveryFee);
+
+  if (payment === 'shop' && customer.fulfilment !== 'pickup') {
+    return fail('bad_request', 'Pay at the shop is only for store pickup.', { payment: 'shop needs pickup' });
+  }
+  if (payment === 'cod' && customer.fulfilment !== 'delivery') {
+    return fail('bad_request', 'Pay on delivery is only for home delivery.', { payment: 'cod needs delivery' });
+  }
+  if (payment === 'cod' && total > settings.CODMax) {
+    return fail('bad_request', `Pay on delivery is available up to ${formatINR(settings.CODMax)}. Please pay by UPI.`, { payment: 'cod above CODMax' });
+  }
+  return { ok: true, lines, subtotal, grams, deliveryFee, total };
+}
+
+/** Pay-on-delivery above CallFirstCODAbove from a phone with no Delivered order yet: call before packing. */
+export function isCallFirst({ payment, total, settings, hasDelivered }) {
+  return payment === 'cod' && total > settings.CallFirstCODAbove && !hasDelivered;
+}
+
+/** The order's items as text lines, as in the Orders sheet's Items column. */
+export function itemsText(lines, { callFirst = false, settings } = {}) {
+  const out = lines.map((l) => `${l.qty} × ${[`${l.brand} ${l.name}`.trim(), l.size, l.flavour].filter(Boolean).join(' – ')} @ ${formatINR(l.price)}`);
+  if (callFirst) out.push(`${CALL_FIRST_MARK} – first pay-on-delivery order above ${formatINR(settings?.CallFirstCODAbove ?? 0)}`);
+  return out.join('\n');
+}
+
+/** Text that a spreadsheet would read as a formula (= + - @) gets a leading apostrophe. For CSV exports. */
+export function guardText(s) {
+  const v = String(s ?? '');
+  return /^[=+\-@]/.test(v) ? `'${v}` : v;
 }
 
 export function formatDateIST(isoString) {

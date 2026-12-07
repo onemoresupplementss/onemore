@@ -228,3 +228,73 @@ test('net quantity reads naturally', () => {
   assert.equal(formatNetQty(60, 'capsules'), '60 capsules');
   assert.equal(formatNetQty(0, 'g'), '');
 });
+
+/* ---------- Rules moved from the Apps Script (used by the database store and the dashboard) ---------- */
+import { mergeCartItems, priceCart, isCallFirst, itemsText, zonePincodeProblem, guardText } from '../src/shared/order.js';
+import { variantsById, startOfTodayIST } from '../src/shared/catalog.js';
+import { productChecks } from '../src/shared/checks.js';
+
+const row = (o) => ({ ID: 'A-1', Brand: 'B', Name: 'Whey', Category: 'Whey Protein', Size: '1 kg', Price: 1000, MRP: 1200, Verified: true, Active: true, NetQty: 1000, Unit: 'g', Image: 'a.webp', ...o });
+const catalogOf = (rows, s = seed('settings')) => normalizeCatalog({ products: rows, settings: s, delivery: seed('delivery') }, { today: '2026-12-08' });
+
+test('mergeCartItems adds up the same ID and refuses bad lines', () => {
+  assert.deepEqual(mergeCartItems([{ id: 'A', qty: 1 }, { id: 'B', qty: 2 }, { id: 'A', qty: '3' }]).items, [{ id: 'A', qty: 4 }, { id: 'B', qty: 2 }]);
+  assert.equal(mergeCartItems([]).error, 'empty');
+  assert.equal(mergeCartItems([{ id: 'A', qty: 0 }]).error, 'bad_qty');
+  assert.equal(mergeCartItems([{ id: '', qty: 1 }]).error, 'bad_id');
+});
+
+test('priceCart re-prices from the catalogue and applies the order rules', () => {
+  const cat = catalogOf([row(), row({ ID: 'A-2', Size: '2 kg', Price: 1900, MRP: 2400, NetQty: 2000 }), row({ ID: 'A-3', 'Out of stock': true }), row({ ID: 'A-4', Price: 'Ask' }), row({ ID: 'A-5', Active: false })]);
+  const variants = variantsById(cat);
+  const s = cat.settings; // seed settings: DeliveryFee 60, per extra kg 25, never free
+  const customer = { fulfilment: 'delivery', area: 'Tiruvarur', pincode: '614713' };
+  const ok = priceCart({ items: [{ id: 'A-1', qty: 2 }, { id: 'A-2', qty: 1 }], variants, customer, payment: 'upi', settings: s, delivery: cat.delivery });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.subtotal, 3900);
+  assert.equal(ok.grams, 4000);
+  assert.equal(ok.deliveryFee, 40 + 15 * 3); // Tiruvarur: 40 first kg + 15 per extra kg
+  assert.equal(ok.total, 3985);
+  assert.equal(ok.lines[0].lineTotal, 2000);
+  const p = (items, extra = {}) => priceCart({ items, variants, customer, payment: 'upi', settings: s, delivery: cat.delivery, ...extra });
+  assert.deepEqual(p([{ id: 'NOPE', qty: 1 }, { id: 'A-4', qty: 1 }, { id: 'A-5', qty: 1 }]).details, ['NOPE', 'A-4', 'A-5']);
+  assert.equal(p([{ id: 'A-1', qty: 11 }]).error, 'bad_request');
+  assert.equal(p([{ id: 'A-3', qty: 1 }]).error, 'sold_out');
+  assert.equal(p([{ id: 'A-1', qty: 1 }], { payment: 'shop' }).error, 'bad_request');
+  assert.equal(p([{ id: 'A-1', qty: 1 }], { payment: 'cod', customer: { fulfilment: 'pickup' } }).error, 'bad_request');
+  assert.equal(p([{ id: 'A-1', qty: 10 }], { payment: 'cod', settings: { ...s, CODMax: 5000 } }).details.payment, 'cod above CODMax');
+  assert.equal(p([{ id: 'A-1', qty: 1 }], { payment: 'shop', customer: { fulfilment: 'pickup' } }).deliveryFee, 0);
+});
+
+test('call first, items text, zone pincodes and CSV guard', () => {
+  const s = normalizeSettings({ CallFirstCODAbove: 3000 });
+  assert.equal(isCallFirst({ payment: 'cod', total: 3001, settings: s, hasDelivered: false }), true);
+  assert.equal(isCallFirst({ payment: 'cod', total: 3001, settings: s, hasDelivered: true }), false);
+  assert.equal(isCallFirst({ payment: 'upi', total: 9999, settings: s, hasDelivered: false }), false);
+  const t = itemsText([{ qty: 2, brand: 'ON', name: 'Gold', size: '2 kg', flavour: 'Choc', price: 5499 }], { callFirst: true, settings: s });
+  assert.equal(t, '2 × ON Gold – 2 kg – Choc @ ₹5,499\nCALL FIRST – first pay-on-delivery order above ₹3,000');
+  const delivery = [{ area: 'Tiruvarur', pincodes: ['614713'] }, { area: 'Chennai', pincodes: [] }];
+  assert.equal(zonePincodeProblem({ fulfilment: 'delivery', area: 'Tiruvarur', pincode: '614713' }, delivery), '');
+  assert.match(zonePincodeProblem({ fulfilment: 'delivery', area: 'Tiruvarur', pincode: '600001' }, delivery), /do not deliver/);
+  assert.equal(zonePincodeProblem({ fulfilment: 'delivery', area: 'Chennai', pincode: '600001' }, delivery), '');
+  assert.equal(zonePincodeProblem({ fulfilment: 'delivery', area: 'Elsewhere', pincode: '600001' }, delivery), '');
+  assert.equal(guardText('=SUM(A1)'), "'=SUM(A1)");
+  assert.equal(guardText('Ravi'), 'Ravi');
+  assert.equal(startOfTodayIST(new Date('2026-12-08T20:00:00Z')), Date.parse('2026-12-09T00:00:00+05:30'));
+});
+
+test('product checks say what is wrong with a row, like the old Check column', () => {
+  const { checks, problemRows } = productChecks({
+    products: [row(), row(), row({ ID: 'C', Price: 1300 }), row({ ID: 'D', Unit: 'kg', Image: '' }), row({ ID: 'E', Category: 'Cake' }), row({ ID: 'F G' })],
+    info: [{ Group: 'b-whey' }],
+    settings: {},
+  });
+  assert.equal(checks[0], '');
+  assert.match(checks[1], /Duplicate ID \(same as row 2\)/);
+  assert.match(checks[2], /above MRP/);
+  assert.match(checks[3], /Unit must be one of/);
+  assert.match(checks[3], /No image/);
+  assert.match(checks[4], /Unknown category "Cake"/);
+  assert.match(checks[5], /cannot be ordered/);
+  assert.equal(problemRows, 5);
+});

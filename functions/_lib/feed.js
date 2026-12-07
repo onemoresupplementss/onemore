@@ -1,4 +1,5 @@
-// The live price/availability feed that the Apps Script pushes to /api/refresh.
+// The live price/availability feed: pushed by the Apps Script to /api/refresh, or (with the
+// database) written straight from the dashboard by storeFeed().
 // items: { id: [price, mrp, inStock 1/0, visible 1/0, grams] } (grams = item weight for delivery; older feeds have 4)
 // Stored as one KV value under FEED_KEY (binding name: LIVE).
 import { normalizeSettings } from '../../src/shared/catalog.js';
@@ -47,4 +48,28 @@ export function cleanFeed(body) {
         }))
     : [];
   return { v: body.v, at: typeof body.at === 'string' ? body.at : new Date().toISOString(), items, settings, delivery };
+}
+
+/**
+ * Saves a feed in KV unless the stored one has the same version hash (KV's free tier allows
+ * 1,000 writes a day). Clears this data centre's cached /api/live when it changed.
+ * Returns { changed }. Throws when KV refuses the write (the caller marks the feed as pending).
+ */
+export async function storeFeed(env, feed, { requestUrl, waitUntil } = {}) {
+  if (!env.LIVE) throw new Error('KV binding LIVE is missing.');
+  let currentV = '';
+  try {
+    const current = await readFeedText(env);
+    currentV = current ? JSON.parse(current).v : '';
+  } catch {
+    // stored value unreadable - overwrite it
+  }
+  if (currentV === feed.v) return { changed: false };
+  await env.LIVE.put(FEED_KEY, JSON.stringify(feed));
+  if (requestUrl && typeof caches !== 'undefined') {
+    const purge = caches.default.delete(new Request(new URL('/api/live', requestUrl).toString()));
+    if (waitUntil) waitUntil(purge);
+    else await purge;
+  }
+  return { changed: true };
 }

@@ -1,10 +1,11 @@
-// Runs before every build. Fetches the catalogue from the Google Apps Script
-// (or uses data/seed/ when the sheet is not connected yet) and writes:
+// Runs before every build. Fetches the catalogue from the website's own /api/catalog-export
+// (CATALOG_URL + BUILD_KEY: the dashboard's database), else from the Google Apps Script
+// (APPS_SCRIPT_URL + APPS_SCRIPT_KEY), else uses data/seed/, and writes:
 //   src/data/catalog.json - products for the pages (public settings only)
 //   public/feed.json      - price/availability snapshot, the fallback when /api/live is unavailable
 //                           (checkout mode only; WhatsApp mode ships no prices at all)
 //
-// If the sheet IS connected but cannot be read, the build fails on purpose:
+// If a source IS connected but cannot be read, the build fails on purpose:
 // the host then keeps the last good version of the site online instead of
 // publishing placeholder data.
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -51,6 +52,27 @@ async function fetchFromSheet(url, key) {
   throw lastError;
 }
 
+// The live site's catalogue (the dashboard's database). record=1 tells it this build is the
+// production one, so the dashboard's "changes not on the website yet" count starts again.
+async function fetchFromSite(catalogUrl, buildKey) {
+  const production = !process.env.CF_PAGES_BRANCH || process.env.CF_PAGES_BRANCH === 'main';
+  const target = `${catalogUrl}${catalogUrl.includes('?') ? '&' : '?'}${production ? 'record=1' : ''}`;
+  let lastError;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(target, { headers: { 'X-Build-Key': buildKey }, signal: AbortSignal.timeout(30000) });
+      const body = await res.json();
+      if (!body.ok) throw new Error(`${body.error}: ${body.message || ''}`);
+      return body;
+    } catch (e) {
+      lastError = e;
+      console.warn(`Catalogue fetch attempt ${attempt} failed: ${e.message}`);
+      await new Promise((r) => setTimeout(r, attempt * 3000));
+    }
+  }
+  throw lastError;
+}
+
 // Image cells may hold a file name in public/products/ or a full https:// link.
 // File names are stored without a leading slash; the pages add the site's sub-folder.
 function imageUrl(v) {
@@ -65,7 +87,10 @@ const url = process.env.APPS_SCRIPT_URL;
 const key = process.env.APPS_SCRIPT_KEY;
 let raw;
 let source;
-if (url && key) {
+if (process.env.CATALOG_URL && process.env.BUILD_KEY) {
+  raw = await fetchFromSite(process.env.CATALOG_URL, process.env.BUILD_KEY);
+  source = 'database';
+} else if (url && key) {
   raw = await fetchFromSheet(url, key);
   source = 'google-sheet';
 } else {
@@ -150,6 +175,6 @@ const hidden = catalog.products.reduce((n, p) => n + p.variants.length, 0) - var
 console.log(`Catalogue (${source}, ${showPrices ? 'checkout' : 'WhatsApp'} mode): ${products.length} products, ${variants} variants on the site, ${hidden} hidden.`);
 // A sheet answer with nothing to sell is almost always a read in the middle of an edit, not
 // the owner's intent. Stop, so the host keeps the last good version online.
-if (source === 'google-sheet' && !products.length) {
-  throw new Error('The sheet returned no products that can be shown - not publishing an empty shop. Check the Products tab, then rebuild.');
+if (source !== 'seed' && !products.length) {
+  throw new Error(`The ${source === 'database' ? 'dashboard' : 'sheet'} returned no products that can be shown - not publishing an empty shop. Check the products, then rebuild.`);
 }

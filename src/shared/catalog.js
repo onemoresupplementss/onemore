@@ -1,6 +1,6 @@
-// Catalogue rules shared by the build, the browser and the Cloudflare Functions.
-// The Google Apps Script (apps-script/Code.gs) repeats the visibility and
-// settings rules for the live feed - keep the two in step when changing them.
+// Catalogue rules shared by the build, the browser, the dashboard and the Cloudflare Functions.
+// Until the switch to the database, the Google Apps Script (apps-script/Rules.gs) repeats the
+// visibility and settings rules for the live feed - keep the two in step when changing them.
 import { shipGrams } from './order.js';
 
 export const CATEGORIES = [
@@ -26,7 +26,7 @@ for (const c of CATEGORIES) {
 
 // Column headers the owner may use for each field (matched ignoring case,
 // spaces and symbols), so renaming "Price" to "Price (₹)" does not break anything.
-const PRODUCT_COLUMNS = {
+export const PRODUCT_COLUMNS = {
   id: ['id', 'sku', 'code', 'product id'],
   group: ['group', 'group key', 'url'],
   active: ['active', 'show', 'live', 'on site'],
@@ -50,7 +50,7 @@ const PRODUCT_COLUMNS = {
   keywords: ['keywords', 'search words', 'aliases'],
 };
 
-const INFO_COLUMNS = {
+export const INFO_COLUMNS = {
   group: ['group', 'group key'],
   genericName: ['genericname', 'generic name'],
   vegNonVeg: ['vegnonveg', 'veg/non-veg', 'veg non veg', 'veg'],
@@ -65,7 +65,7 @@ const INFO_COLUMNS = {
   imported: ['imported'],
 };
 
-const DELIVERY_COLUMNS = {
+export const DELIVERY_COLUMNS = {
   area: ['area', 'district', 'town', 'place'],
   pincodes: ['pincodes', 'pincode', 'pin codes', 'pin'],
   fee: ['fee', 'delivery fee', 'charge', 'first kg', 'up to 1 kg'],
@@ -144,13 +144,24 @@ export function categoryFor(value) {
   return CATEGORY_BY_KEY.get(normKey(value)) || null;
 }
 
-// Map one sheet row (object keyed by header text) onto our field names.
-function mapRow(row, columns) {
+// Column aliases with normKey already applied, worked out once per column map
+// (the free Cloudflare plan allows 10 ms of CPU per request).
+const NORMALISED = new WeakMap();
+function normalisedColumns(columns) {
+  let list = NORMALISED.get(columns);
+  if (!list) {
+    list = Object.entries(columns).map(([field, aliases]) => [field, aliases.map(normKey)]);
+    NORMALISED.set(columns, list);
+  }
+  return list;
+}
+
+/** Map one sheet row (object keyed by header text) onto our field names. */
+export function mapRow(row, columns) {
   const byKey = new Map(Object.keys(row).map((k) => [normKey(k), row[k]]));
   const out = {};
-  for (const [field, aliases] of Object.entries(columns)) {
-    for (const a of aliases) {
-      const k = normKey(a);
+  for (const [field, keys] of normalisedColumns(columns)) {
+    for (const k of keys) {
       if (byKey.has(k)) {
         out[field] = byKey.get(k);
         break;
@@ -184,7 +195,7 @@ export function sizeLabel(raw) {
   return `${metric} (${lbs})${rest ? ` · ${rest}` : ''}`;
 }
 
-function text(v) {
+export function text(v) {
   return v === null || v === undefined ? '' : String(v).trim();
 }
 
@@ -377,6 +388,23 @@ export function buildFeed(catalog, at) {
   }
   const body = { items, settings: publicSettings(catalog.settings), delivery: catalog.delivery };
   return { v: hashString(JSON.stringify(body)), at, ...body };
+}
+
+/**
+ * Every variant of a normalised catalogue by ID, with its product's brand, name and page slug.
+ * orderable = on sale through the checkout (visible, and not an "Ask" variant without a price).
+ */
+export function variantsById(catalog) {
+  const out = new Map();
+  for (const p of catalog.products) {
+    for (const v of p.variants) out.set(v.id, { ...v, brand: p.brand, name: p.name, slug: p.slug, orderable: v.visible && !v.ask });
+  }
+  return out;
+}
+
+/** Start of today (00:00 in India) as a timestamp in milliseconds. */
+export function startOfTodayIST(now = new Date()) {
+  return Date.parse(`${todayIST(now)}T00:00:00+05:30`);
 }
 
 export function todayIST(now = new Date()) {

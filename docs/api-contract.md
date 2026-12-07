@@ -1,5 +1,9 @@
 # Contract between the website and the Google Apps Script
 
+> **Legacy after the switch-over.** This describes the Google Apps Script store, which the website uses until
+> `DATA_STORE=d1` is set (README, Part 2, Step 7). The database version is described in `docs/data-model.md`;
+> `functions/_lib/data/d1.js` implements the same four calls.
+
 Everything the website stores or reads goes through `functions/_lib/data/` (the
 "data module"). Today that module talks to a Google Apps Script web app bound to
 the **Orders – private** spreadsheet. A later Cloudflare D1 or Supabase version
