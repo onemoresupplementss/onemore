@@ -137,6 +137,16 @@ test('refresh: needs the key, stores only on change, live serves it', async () =
   assert.deepEqual(got.delivery[0].pincodes, ['614713']);
 });
 
+test('refresh: accepts item weights (5th value) and Per extra kg fees', async () => {
+  const withWeights = { ...feed, v: 'w1', items: { 'ON-GS100-2KG': [5499, 6499, 1, 1, 2000] }, delivery: [{ area: 'Tiruvarur', pincodes: [], fee: 40, extraKg: 15, eta: 'One day' }] };
+  let res = await refresh({ request: post('/api/refresh', withWeights, { 'X-Refresh-Key': 'refresh-secret' }), env });
+  assert.deepEqual(await res.json(), { ok: true, changed: true });
+  res = await live({ request: new Request(SITE + '/api/live'), env });
+  const got = await res.json();
+  assert.deepEqual(got.items['ON-GS100-2KG'], [5499, 6499, 1, 1, 2000]);
+  assert.equal(got.delivery[0].extraKg, 15);
+});
+
 test('refresh: rejects a malformed feed', async () => {
   const res = await refresh({ request: post('/api/refresh', { ...feed, items: { X: [1, 2] } }, { 'X-Refresh-Key': 'refresh-secret' }), env });
   assert.equal(res.status, 400);

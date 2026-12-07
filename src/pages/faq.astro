@@ -5,6 +5,16 @@ import { SHOW_PRICES } from '../lib/env.js';
 import { formatINR } from '../shared/order.js';
 
 const s = catalog.settings;
+// Delivery: priced like a courier parcel, by district and weight (see the delivery page).
+const has = (v) => v !== null && v !== undefined;
+const cheaper = catalog.delivery.filter((z) => has(z.fee) && z.fee < s.DeliveryFee);
+const freeText = s.FreeDeliveryAbove > 0 ? ` Free for orders of ${formatINR(s.FreeDeliveryAbove)} or more.` : '';
+const deliveryCost =
+  s.DeliveryFeePerExtraKg > 0
+    ? `It depends on your district and the weight of your order, like a courier parcel: ${formatINR(s.DeliveryFee)} for the first 1 kg and ${formatINR(s.DeliveryFeePerExtraKg)} for each extra kg in most districts${cheaper.length ? `, less in ${cheaper.map((z) => z.area).join(', ')}` : ''}.${freeText} Checkout shows your exact fee before you order.`
+    : s.FreeDeliveryAbove > 0
+      ? `${formatINR(s.DeliveryFee)} for most areas, and free for orders of ${formatINR(s.FreeDeliveryAbove)} or more.`
+      : `${formatINR(s.DeliveryFee)} for most areas.`;
 
 const genuine = {
   q: 'Are your products genuine?',
@@ -62,7 +72,7 @@ const faqs = [
   SHOW_PRICES
     ? {
         q: 'How much is delivery?',
-        a: s.FreeDeliveryAbove > 0 ? `${formatINR(s.DeliveryFee)} for most areas, and free for orders of ${formatINR(s.FreeDeliveryAbove)} or more.${pickupOn ? ' Store pickup is always free.' : ''}` : `${formatINR(s.DeliveryFee)} for most areas.${pickupOn ? ' Store pickup is free.' : ''}`,
+        a: `${deliveryCost}${pickupOn ? ' Store pickup is always free.' : ''}`,
       }
     : { q: 'How much is delivery?', a: `It depends on your area and order. We tell you the delivery charge on WhatsApp before you pay.${pickupOn ? ' Store pickup is always free.' : ''}` },
   pickupOn && {

@@ -3,8 +3,9 @@ AcceptingOrders,Open,Open or Closed. Closed hides checkout and shows ClosedMessa
 ClosedMessage,We are not taking online orders right now. Please call or WhatsApp us.,
 Announcement,One-day home delivery all over Tamil Nadu,Text in the top bar. Leave blank to hide.
 PreviewBanner,Yes,"Yes shows ""Prices are placeholders"" on every page. Set No at launch."
-DeliveryFee,40,Flat delivery charge in ₹ (a Delivery-tab Fee overrides it for that area).
-FreeDeliveryAbove,2999,Orders at or above this subtotal get free delivery. 0 = never free.
+DeliveryFee,60,Delivery charge in ₹ for a parcel up to 1 kg (a Delivery-tab Fee overrides it for that area).
+DeliveryFeePerExtraKg,25,"Added for every extra kg above 1 kg, or part of one (a Delivery-tab ""Per extra kg"" overrides it for that area). 0 = same fee for any weight."
+FreeDeliveryAbove,0,Orders at or above this subtotal get free delivery. 0 = never free.
 CODMax,10000,Highest order total allowed for pay on delivery.
 CallFirstCODAbove,3000,"First-time pay-on-delivery orders above this are marked ""call first""."
 PickupEnabled,Yes,Yes/No – store pickup option at checkout.

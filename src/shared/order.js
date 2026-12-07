@@ -38,11 +38,51 @@ export function pincodeProblem(pin, settings) {
   return '';
 }
 
-export function deliveryFeeFor({ subtotal, fulfilment, area, settings, delivery = [] }) {
+// Delivery is priced the way couriers such as ST Courier price a parcel: by zone (the customer's
+// district) and weight. The first 1 kg costs the zone's Fee; every extra kg, or part of one, adds the
+// zone's "Per extra kg" fee. Same rule in apps-script/Rules.gs - keep the two in step.
+
+// Items with no weight on the label (capsules, tablets, servings) count as this many grams.
+export const ITEM_GRAMS_DEFAULT = 250;
+
+/**
+ * Weight of one item for delivery, in grams: the Products tab's "Ship weight (g)" when filled in,
+ * else the net weight on the label (NetQty + Unit, or a Size like "2 kg" / "5 lbs"), else 250 g.
+ * Packing is not added - customers pay for the weight printed on what they buy.
+ */
+export function shipGrams({ shipWeight, netQty, unit, size } = {}) {
+  const own = Number(shipWeight);
+  if (own > 0) return Math.round(own);
+  const u = String(unit || '').trim().toLowerCase();
+  const q = Number(netQty);
+  let net = 0;
+  if (q > 0 && (u === 'g' || u === 'ml')) net = q;
+  else if (q > 0 && (u === 'kg' || u === 'l')) net = q * 1000;
+  else {
+    const m = String(size || '').trim().match(/^([\d.]+)\s*(kg|kgs|g|gm|gms|lb|lbs)\b/i);
+    const n = m ? Number(m[1]) : 0;
+    if (n > 0) {
+      const x = m[2].toLowerCase();
+      net = x.startsWith('k') ? n * 1000 : x.startsWith('g') ? n : n * 453.592;
+    }
+  }
+  return net > 0 ? Math.round(net) : ITEM_GRAMS_DEFAULT;
+}
+
+/** Courier weight slabs: up to 1 kg counts as 1 kg, above that every started kg counts. */
+export function chargeableKg(grams) {
+  return Math.max(1, Math.ceil(Math.round(Number(grams) || 0) / 1000));
+}
+
+/** grams = total parcel weight (Σ shipGrams × qty); 0 or missing counts as up to 1 kg. */
+export function deliveryFeeFor({ subtotal, fulfilment, area, settings, delivery = [], grams = 0 }) {
   if (fulfilment !== 'delivery') return 0;
   if (subtotal >= settings.FreeDeliveryAbove && settings.FreeDeliveryAbove > 0) return 0;
   const zone = delivery.find((d) => d.area === area);
-  return zone && zone.fee !== null && zone.fee !== undefined ? zone.fee : settings.DeliveryFee;
+  const has = (v) => v !== null && v !== undefined;
+  const first = zone && has(zone.fee) ? zone.fee : settings.DeliveryFee;
+  const extra = zone && has(zone.extraKg) ? zone.extraKg : settings.DeliveryFeePerExtraKg || 0;
+  return first + extra * (chargeableKg(grams) - 1);
 }
 
 export function paymentOptions({ fulfilment, total, settings }) {

@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildFeed, normalizeCatalog, normalizeSettings, variantVisible } from '../src/shared/catalog.js';
-import { buildOrderListText, buildWhatsAppText, formatNetQty, deliveryFeeFor, paymentOptions, pincodeProblem, unitPrice, validateCustomer } from '../src/shared/order.js';
+import { buildOrderListText, buildWhatsAppText, chargeableKg, formatNetQty, deliveryFeeFor, paymentOptions, pincodeProblem, shipGrams, unitPrice, validateCustomer } from '../src/shared/order.js';
+import vm from 'node:vm';
 
 const seed = (f) => JSON.parse(readFileSync(new URL(`../data/seed/${f}.json`, import.meta.url)));
 const settings = normalizeSettings({});
@@ -44,7 +45,8 @@ test('visibility: active, verified, priced; out of stock stays listed', () => {
 test('Out of stock tick box: in the feed as 0, product not in stock when every option is out', () => {
   const row = (id, out) => ({ ID: id, Group: 'g', Brand: 'B', Name: 'N', Category: 'Creatine', Size: id, Price: 500, MRP: 600, 'Out of stock': out, Verified: true });
   const c = normalizeCatalog({ products: [row('A', true), row('B', '')] }, { today: '2026-10-14' });
-  assert.deepEqual(buildFeed(c, 'x').items, { A: [500, 600, 0, 1], B: [500, 600, 1, 1] });
+  // 5th value = item weight for delivery (no weight in the size here, so the 250 g default).
+  assert.deepEqual(buildFeed(c, 'x').items, { A: [500, 600, 0, 1, 250], B: [500, 600, 1, 1, 250] });
   assert.equal(c.products[0].inStock, true);
   const all = normalizeCatalog({ products: [row('A', true)] }, { today: '2026-10-14' });
   assert.equal(all.products[0].inStock, false);
@@ -95,6 +97,80 @@ test('delivery fee: pickup free, threshold free, zone fee, default', () => {
   assert.equal(deliveryFeeFor({ subtotal: 500, fulfilment: 'delivery', area: 'Far', settings: s, delivery }), 80);
   assert.equal(deliveryFeeFor({ subtotal: 500, fulfilment: 'delivery', area: 'Town', settings: s, delivery }), 40);
   assert.equal(deliveryFeeFor({ subtotal: 500, fulfilment: 'delivery', area: 'Elsewhere', settings: s, delivery }), 40);
+});
+
+test('item weight for delivery: Ship weight, then net weight, then size, then 250 g', () => {
+  assert.equal(shipGrams({ shipWeight: 2400, netQty: 2000, unit: 'g' }), 2400);
+  assert.equal(shipGrams({ netQty: 2000, unit: 'g', size: '2 kg' }), 2000);
+  assert.equal(shipGrams({ netQty: 1.5, unit: 'kg' }), 1500);
+  assert.equal(shipGrams({ size: '2.27 kg (5 lbs)' }), 2270);
+  assert.equal(shipGrams({ size: '5 lbs' }), 2268);
+  assert.equal(shipGrams({ size: '250 g' }), 250);
+  assert.equal(shipGrams({ netQty: 60, unit: 'capsules', size: '60 capsules' }), 250);
+  assert.equal(shipGrams({ size: '30 servings' }), 250);
+  assert.equal(shipGrams(), 250);
+  const c = normalizeCatalog({ products: [{ ID: 'W', Brand: 'B', Name: 'N', Category: 'Whey Protein', Size: '2 kg', NetQty: 2000, Unit: 'g', Price: 1, MRP: 1, Verified: true }] }, { today: '2026-10-14' });
+  assert.equal(c.products[0].variants[0].grams, 2000);
+});
+
+test('courier weight slabs: up to 1 kg is 1 kg, then every started kg', () => {
+  assert.equal(chargeableKg(0), 1);
+  assert.equal(chargeableKg(250), 1);
+  assert.equal(chargeableKg(1000), 1);
+  assert.equal(chargeableKg(1001), 2);
+  assert.equal(chargeableKg(2250), 3);
+  assert.equal(chargeableKg(5000), 5);
+});
+
+test('delivery fee: zone + weight like ST Courier (Tiruvarur 40+15, TN 60+25, Puducherry 70+30)', () => {
+  const delivery = [
+    { area: 'Tiruvarur', fee: 40, extraKg: 15 },
+    { area: 'Chennai', fee: null, extraKg: null },
+    { area: 'Puducherry', fee: 70, extraKg: 30 },
+  ];
+  const s = { ...settings, DeliveryFee: 60, DeliveryFeePerExtraKg: 25, FreeDeliveryAbove: 0 };
+  const fee = (area, grams, subtotal = 99999) => deliveryFeeFor({ subtotal, fulfilment: 'delivery', area, settings: s, delivery, grams });
+  assert.equal(fee('Tiruvarur', 1000), 40);
+  assert.equal(fee('Tiruvarur', 3000), 70);
+  assert.equal(fee('Chennai', 250), 60);
+  assert.equal(fee('Chennai', 2000), 85);
+  assert.equal(fee('Chennai', 2250), 110);
+  assert.equal(fee('Madurai', 3000), 110); // not listed: Settings fees
+  assert.equal(fee('Puducherry', 1000), 70);
+  assert.equal(fee('Puducherry', 5000), 190);
+  assert.equal(fee('Chennai', 0), 60); // no weight known counts as up to 1 kg
+  assert.equal(deliveryFeeFor({ subtotal: 500, fulfilment: 'pickup', area: 'Chennai', settings: s, delivery, grams: 5000 }), 0);
+  // FreeDeliveryAbove still works when set.
+  assert.equal(deliveryFeeFor({ subtotal: 3000, fulfilment: 'delivery', area: 'Chennai', settings: { ...s, FreeDeliveryAbove: 2999 }, delivery, grams: 5000 }), 0);
+  // No DeliveryFeePerExtraKg setting (older sheet): same fee for any weight.
+  assert.equal(deliveryFeeFor({ subtotal: 500, fulfilment: 'delivery', area: 'Chennai', settings: { ...settings, DeliveryFee: 100, FreeDeliveryAbove: 0 }, delivery: [], grams: 5000 }), 100);
+});
+
+test('delivery tab: Per extra kg column is read; Settings has DeliveryFeePerExtraKg', () => {
+  const c = normalizeCatalog({ products: [], settings: seed('settings'), delivery: seed('delivery') }, { today: '2026-10-14' });
+  const tvr = c.delivery.find((d) => d.area === 'Tiruvarur');
+  assert.deepEqual([tvr.fee, tvr.extraKg], [40, 15]);
+  const chennai = c.delivery.find((d) => d.area === 'Chennai');
+  assert.deepEqual([chennai.fee, chennai.extraKg], [null, null]);
+  assert.equal(c.settings.DeliveryFeePerExtraKg, 25);
+  assert.equal(c.settings.FreeDeliveryAbove, 0);
+});
+
+test('Apps Script Rules.gs charges the same delivery fee and weights as the website', () => {
+  const code = readFileSync(new URL('../apps-script/Rules.gs', import.meta.url), 'utf8');
+  const gs = vm.runInNewContext(`${code}\n;({ deliveryFeeFor, shipGrams, chargeableKg, normalizeDelivery, normalizeSettings, buildCatalogModel })`, {});
+  const raw = { products: seed('products'), settings: seed('settings'), delivery: seed('delivery') };
+  const site = normalizeCatalog(raw, { today: '2026-10-14' });
+  const model = gs.buildCatalogModel(raw, '2026-10-14');
+  const gsDelivery = gs.normalizeDelivery(raw.delivery);
+  assert.deepEqual(JSON.parse(JSON.stringify(gsDelivery)), site.delivery);
+  for (const p of site.products) for (const v of p.variants) assert.equal(model.byId.get(v.id).grams, v.grams, v.id);
+  for (const area of ['Tiruvarur', 'Chennai', 'Puducherry', 'Karaikal (Puducherry)', 'Nowhere']) {
+    for (const grams of [0, 250, 1000, 1001, 2270, 4500, 9000]) {
+      const o = { subtotal: 500, fulfilment: 'delivery', area, settings: site.settings, delivery: site.delivery, grams };
+      assert.equal(gs.deliveryFeeFor({ ...o, settings: model.settings, delivery: gsDelivery }), deliveryFeeFor(o), `${area} ${grams} g`);
+    }
+  }
 });
 
 test('payment options follow fulfilment and COD limit', () => {
