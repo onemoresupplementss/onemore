@@ -44,6 +44,7 @@ const PRODUCT_COLUMNS = {
   description: ['description', 'desc', 'details'],
   netQty: ['netqty', 'net qty', 'net quantity', 'net weight'],
   unit: ['unit', 'net unit'],
+  shipWeight: ['shipweight', 'ship weight', 'ship weight g', 'shipping weight', 'parcel weight'],
   bestseller: ['bestseller', 'best seller'],
   badge: ['badge', 'tag'],
   sort: ['sort', 'order', 'position'],
@@ -71,7 +72,8 @@ const INFO_COLUMNS = {
 const DELIVERY_COLUMNS = {
   area: ['area', 'district', 'town', 'place'],
   pincodes: ['pincodes', 'pincode', 'pin codes', 'pin'],
-  fee: ['fee', 'delivery fee', 'charge'],
+  fee: ['fee', 'delivery fee', 'charge', 'first kg', 'up to 1 kg'],
+  extraKg: ['perextrakg', 'per extra kg', 'extra kg', 'extra kg fee', 'each extra kg'],
   eta: ['eta', 'delivery time', 'when'],
   active: ['active', 'on'],
 };
@@ -83,6 +85,7 @@ const SETTINGS = {
   Announcement: ['text', '', true],
   PreviewBanner: ['bool', false, true],
   DeliveryFee: ['money', 40, true],
+  DeliveryFeePerExtraKg: ['money', 0, true],
   FreeDeliveryAbove: ['money', 2999, true],
   CODMax: ['money', 10000, true],
   CallFirstCODAbove: ['money', 3000, true],
@@ -213,6 +216,7 @@ function normalizeDelivery(rows) {
       area: text(r.area),
       pincodes: text(r.pincodes).split(/[^0-9]+/).filter((p) => /^\d{6}$/.test(p)),
       fee: parseMoney(r.fee),
+      extraKg: parseMoney(r.extraKg),
       eta: text(r.eta),
     }));
 }
@@ -229,7 +233,7 @@ function variantVisible(v, settings) {
  * Same steps as normalizeCatalog() in catalog.js, keeping only what the live feed and
  * orders need. raw = { products:[rowObject], settings:{Key:value}, delivery:[rowObject] }.
  * Returns { products (groups, sorted like the site), settings, delivery, byId, warnings }.
- * byId: variant ID -> { id, brand, name, size, flavour, price, mrp, soldOut, visible, row (0 = first data row) }
+ * byId: variant ID -> { id, brand, name, size, flavour, price, mrp, soldOut, grams, visible, row (0 = first data row) }
  */
 function buildCatalogModel(raw, today) {
   const settings = normalizeSettings(raw.settings);
@@ -261,6 +265,8 @@ function buildCatalogModel(raw, today) {
       price: price === null ? 0 : price,
       mrp: mrp !== null ? mrp : price !== null ? price : 0,
       soldOut: parseBool(m.outOfStock),
+      // Weight for delivery (same as catalog.js).
+      grams: shipGrams({ shipWeight: parseMoney(m.shipWeight), netQty: parseMoney(m.netQty), unit: text(m.unit), size: text(m.size) }),
       active: m.active === undefined ? true : parseBool(m.active),
       verified: parseBool(m.verified),
     };
@@ -301,7 +307,7 @@ function buildFeed(model, at) {
   const items = {};
   model.products.forEach((p) => {
     p.variants.forEach((v) => {
-      items[v.id] = [v.price, v.mrp, v.soldOut ? 0 : 1, v.visible ? 1 : 0];
+      items[v.id] = [v.price, v.mrp, v.soldOut ? 0 : 1, v.visible ? 1 : 0, v.grams];
     });
   });
   const body = { items: items, settings: publicSettings(model.settings), delivery: model.delivery };
@@ -390,11 +396,47 @@ function pincodeProblem(pin, settings) {
   return '';
 }
 
+// Delivery is priced like a courier parcel: by zone (the customer's district) and weight.
+// First 1 kg = the zone's Fee; every extra kg, or part of one, adds its "Per extra kg" fee. Same as order.js.
+
+// Items with no weight on the label (capsules, tablets, servings) count as this many grams.
+const ITEM_GRAMS_DEFAULT = 250;
+
+// Weight of one item in grams: "Ship weight (g)" when filled in, else the label's net weight, else 250 g.
+function shipGrams(o) {
+  o = o || {};
+  const own = Number(o.shipWeight);
+  if (own > 0) return Math.round(own);
+  const u = String(o.unit || '').trim().toLowerCase();
+  const q = Number(o.netQty);
+  let net = 0;
+  if (q > 0 && (u === 'g' || u === 'ml')) net = q;
+  else if (q > 0 && (u === 'kg' || u === 'l')) net = q * 1000;
+  else {
+    const m = String(o.size || '').trim().match(/^([\d.]+)\s*(kg|kgs|g|gm|gms|lb|lbs)\b/i);
+    const n = m ? Number(m[1]) : 0;
+    if (n > 0) {
+      const x = m[2].toLowerCase();
+      net = x.startsWith('k') ? n * 1000 : x.startsWith('g') ? n : n * 453.592;
+    }
+  }
+  return net > 0 ? Math.round(net) : ITEM_GRAMS_DEFAULT;
+}
+
+// Courier weight slabs: up to 1 kg counts as 1 kg, above that every started kg counts.
+function chargeableKg(grams) {
+  return Math.max(1, Math.ceil(Math.round(Number(grams) || 0) / 1000));
+}
+
+// o.grams = total parcel weight (sum of shipGrams x qty); 0 or missing counts as up to 1 kg.
 function deliveryFeeFor(o) {
   if (o.fulfilment !== 'delivery') return 0;
   if (o.subtotal >= o.settings.FreeDeliveryAbove && o.settings.FreeDeliveryAbove > 0) return 0;
   const zone = (o.delivery || []).find((d) => d.area === o.area);
-  return zone && zone.fee !== null && zone.fee !== undefined ? zone.fee : o.settings.DeliveryFee;
+  const has = (v) => v !== null && v !== undefined;
+  const first = zone && has(zone.fee) ? zone.fee : o.settings.DeliveryFee;
+  const extra = zone && has(zone.extraKg) ? zone.extraKg : o.settings.DeliveryFeePerExtraKg || 0;
+  return first + extra * (chargeableKg(o.grams) - 1);
 }
 
 function paymentOptions(o) {
