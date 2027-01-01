@@ -139,7 +139,7 @@ export async function googleButton(el, handler, { text = 'signin_with' } = {}) {
     gisClientId = googleClientId;
   }
   el.replaceChildren();
-  google.accounts.id.renderButton(el, { theme: 'filled_black', size: 'large', shape: 'pill', text, width: Math.min(320, el.clientWidth || 320) });
+  google.accounts.id.renderButton(el, { theme: 'outline', size: 'large', shape: 'pill', text, width: Math.min(320, el.clientWidth || 320) });
 }
 
 /* ---------- unsaved edits ---------- */

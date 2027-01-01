@@ -6,7 +6,7 @@ import { UNITS } from '../shared/checks.js';
 import { api } from './api.js';
 import { go, href } from './router.js';
 import { squarePhoto } from './photo.js';
-import { photoSrc, productLabel } from './Products.jsx';
+import { listHref, photoSrc, productLabel } from './Products.jsx';
 import { Badge, Btn, ErrorBox, Field, Input, Loading, Modal, PageHead, Section, Select, TextArea, Toggle, money, notify, useAction, useLoad, when } from './ui.jsx';
 
 const VARIANT_FIELDS = ['size', 'flavour', 'price', 'price_ask', 'mrp', 'out_of_stock', 'active', 'verified', 'image', 'net_qty', 'unit', 'ship_weight_g', 'group_slug'];
@@ -160,7 +160,7 @@ export default function ProductEdit({ id, group, user }) {
 
   return (
     <div class="grid grid-cols-1 gap-4 pb-16">
-      <PageHead back={href('/products')} title={title} sub={isNew ? (groupLocked ? `${siblings[0].brand} ${siblings[0].name}` : 'A new product page on the website.') : `${productLabel(base)} · ${base.id}`} />
+      <PageHead back={listHref()} title={title} sub={isNew ? (groupLocked ? `${siblings[0].brand} ${siblings[0].name}` : 'A new product page on the website.') : `${productLabel(base)} · ${base.id}`} />
       {check && <p class="card border-warn/60 p-3 text-sm text-warn [overflow-wrap:anywhere]">{check}</p>}
 
       {!isNew && siblings.length > 1 && (
@@ -300,7 +300,7 @@ export default function ProductEdit({ id, group, user }) {
         <div class="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
           <span class="text-sm text-muted">{dirty ? (isNew ? 'Not added yet' : 'Unsaved changes') : 'All saved'}</span>
           <div class="flex gap-2">
-            <a class="btn btn-ghost !min-h-9 !px-3 text-sm" href={href('/products')}>
+            <a class="btn btn-ghost !min-h-9 !px-3 text-sm" href={listHref()}>
               {dirty && !isNew ? 'Cancel' : 'Back'}
             </a>
             <Btn small kind="lime" busy={busy} disabled={!dirty} onClick={save}>

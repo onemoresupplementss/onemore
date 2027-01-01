@@ -1,0 +1,29 @@
+/* Light theme for the shop dashboard (/admin/) only; the shop itself stays black + electric lime.
+   It gives the shop's colour names light values, so every class in src/admin (bg-ink, text-muted,
+   border-line, text-lime…) follows without changes. "ink" stays both the page colour and the text
+   colour on filled accents (lime buttons, count badges, the practice banner, the switch knob), so
+   those turn light-on-dark here. Every text colour is at least 5:1 on the page, cards and
+   surface-2 (WCAG AA asks 4.5). */
+html.admin {
+  color-scheme: light;
+  --color-ink: #f4f4f1;
+  --color-surface: #ffffff;
+  --color-surface-2: #e9e9e4;
+  --color-line: #c9c9c2;
+  --color-fg: #1a1a18;
+  --color-muted: #55554f;
+  /* Brand lime is unreadable on white; a deep lime green keeps the hue. */
+  --color-lime: #3f6212;
+  --color-lime-dim: #365314;
+  --color-danger: #b91c1c;
+  --color-ok: #166534;
+  --color-warn: #9a4a05;
+}
+
+/* Fixed colours in global.css that were picked for the dark shop. */
+html.admin .btn-lime:hover:not(:disabled) {
+  background: var(--color-lime-dim);
+}
+html.admin .btn-wa {
+  color: #0a0a0a;
+}

@@ -1,7 +1,9 @@
 ---
 // Page frame for the shop dashboard (/admin/): no shop header or footer, never indexed.
+// Light theme (admin.css) for easy reading; the shop stays dark.
 import { url } from '../lib/env.js';
 import '../styles/global.css';
+import '../styles/admin.css';
 
 interface Props {
   title?: string;
@@ -10,14 +12,14 @@ const { title = 'oneMore dashboard' } = Astro.props;
 ---
 
 <!doctype html>
-<html lang="en-IN">
+<html lang="en-IN" class="admin">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{title}</title>
     <meta name="robots" content="noindex, nofollow" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
-    <meta name="theme-color" content="#0a0a0a" />
+    <meta name="theme-color" content="#f4f4f1" />
     <link rel="icon" href={url('/favicon.svg')} type="image/svg+xml" />
     <link rel="apple-touch-icon" href={url('/apple-touch-icon.png')} />
     <link rel="manifest" href={url('/admin/manifest.webmanifest')} />
