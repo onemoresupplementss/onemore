@@ -93,7 +93,7 @@ export function Toasts() {
       {list.map((t) => (
         <div
           key={t.id}
-          class={cx('toast-in pointer-events-auto w-full max-w-md rounded-xl border px-4 py-3 text-sm font-semibold shadow-2xl shadow-black/60', t.tone === 'bad' ? 'border-danger/50 bg-[#2a1210] text-danger' : 'border-lime/40 bg-surface-2 text-fg')}
+          class={cx('toast-in pointer-events-auto w-full max-w-md rounded-xl border px-4 py-3 text-sm font-semibold shadow-xl shadow-black/15', t.tone === 'bad' ? 'border-danger/50 bg-surface text-danger' : 'border-lime/40 bg-surface text-fg')}
           onClick={() => toasts.set((l) => l.filter((x) => x.id !== t.id))}
         >
           {t.text}
@@ -287,7 +287,7 @@ export function Modal({ open, onClose, title, children, wide }) {
   if (!open) return null;
   return createPortal(
     <div class="fixed inset-0 z-[60] flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
-      <div class="sheet-fade absolute inset-0 bg-black/70" onClick={onClose} />
+      <div class="sheet-fade absolute inset-0 bg-black/40" onClick={onClose} />
       <div ref={box} class={cx('relative max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl border border-line bg-ink p-5 shadow-2xl sm:rounded-2xl', wide ? 'sm:max-w-2xl' : 'sm:max-w-md')}>
         <div class="mb-4 flex items-center justify-between gap-3">
           <h2 class="text-lg font-extrabold">{title}</h2>

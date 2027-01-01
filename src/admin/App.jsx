@@ -114,7 +114,7 @@ function Shell({ me }) {
               {(user.name || user.email).slice(0, 1)}
             </button>
             {menu && (
-              <div class="card absolute right-0 top-12 z-50 w-64 p-3 shadow-2xl shadow-black/60">
+              <div class="card absolute right-0 top-12 z-50 w-64 p-3 shadow-xl shadow-black/15">
                 <p class="truncate text-sm font-bold">{user.name || user.email}</p>
                 <p class="truncate text-xs text-muted">{user.email}</p>
                 <p class="mt-1 text-xs text-muted">{user.role === 'owner' ? 'Owner' : user.role === 'supplier' ? 'Supplier' : `Staff: ${[user.can.products && 'products', user.can.orders && 'orders'].filter(Boolean).join(' + ') || 'no access yet'}`}</p>
@@ -145,7 +145,7 @@ function Screen({ route, user, me }) {
   }
   if (a === 'products' && can.products) {
     if (b) return <ProductEdit id={b === 'new' ? null : b} group={route.query.get('group') || ''} user={user} />;
-    return <Products user={user} />;
+    return <Products user={user} query={route.query} />;
   }
   if (a === 'delivery' && can.products) return <Delivery />;
   if (a === 'customers' && can.orders) return <Customers />;
